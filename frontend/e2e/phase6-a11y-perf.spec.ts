@@ -20,9 +20,10 @@ const WELCOME_ROUTES = [
 ] as const;
 
 async function onboardAndMeasure(page: Page): Promise<number> {
+  await page.request.delete("/api/v1/data", { data: { confirm: "DELETE" } });
   const start = Date.now();
   await page.goto("/welcome");
-  await page.getByRole("button", { name: /Get started/i }).click();
+  await page.getByRole("button", { name: "Open Purvai" }).first().click();
   await expect(page).toHaveURL(/\/welcome\/location$/);
   await page.getByLabel("Search city or neighbourhood").fill("Noida");
   const resultRow = page.getByRole("radio", { name: /Sector 62, Noida/i });

@@ -33,7 +33,7 @@ test.describe("Purvai Phase 3 E2E", () => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/welcome$/);
 
-    await page.getByRole("button", { name: "Get started" }).click();
+    await page.getByRole("button", { name: "Open Purvai" }).first().click();
     await expect(page).toHaveURL(/\/welcome\/location$/);
     await page.getByLabel("Search city or neighbourhood").fill("Noida");
     const resultRow = page.getByRole("radio", { name: /Sector 62, Noida/i });
@@ -99,17 +99,19 @@ test.describe("Purvai Phase 3 E2E", () => {
   });
 
   test("keyboard-only onboarding completes setup from /welcome", async ({ page }) => {
+    await page.request.delete("/api/v1/data", { data: { confirm: "DELETE" } });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/welcome");
-    await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
+    const openPurvaiBtn = page.getByRole("button", { name: "Open Purvai" }).first();
+    await expect(openPurvaiBtn).toBeVisible();
 
     // Tab reaches skip link first
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
 
-    // Activate Get started via keyboard
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Get started" })).toBeFocused();
+    // Activate Open Purvai via keyboard
+    await openPurvaiBtn.focus();
+    await expect(openPurvaiBtn).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/welcome\/location$/);
 

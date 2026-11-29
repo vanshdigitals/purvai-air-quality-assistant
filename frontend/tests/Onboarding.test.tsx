@@ -69,7 +69,7 @@ describe("Onboarding flow", () => {
       </QueryClientProvider>
     );
 
-    await user.click(screen.getByRole("button", { name: "Get started" }));
+    await user.click(screen.getAllByRole("button", { name: "Open Purvai" })[0]);
     await user.type(screen.getByLabelText("Search city or neighbourhood"), "Noida");
     await user.click(await screen.findByRole("radio", { name: /Sector 62, Noida/i }));
     await user.click(screen.getByRole("button", { name: "Continue" }));

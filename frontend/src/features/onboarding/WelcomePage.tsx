@@ -1,50 +1,142 @@
-import { ArrowRight, ShieldCheck, Wind } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { OnboardingFrame } from "./OnboardingLayout";
+import { fetchHousehold } from "../../lib/api";
+import {
+  applyThemeToDocument,
+  getStoredTheme,
+  setThemePreference,
+  type ThemeChoice,
+} from "../../lib/theme";
+import { LANDING_NAV_ITEMS, LandingHeader } from "../landing/LandingHeader";
+import { LandingHero } from "../landing/LandingHero";
 
 export default function WelcomePage() {
   const navigate = useNavigate();
+  const heroCtaRef = useRef<HTMLButtonElement>(null);
+
+  const [theme, setTheme] = useState<ThemeChoice>(() => getStoredTheme());
+  const [showContextualCta, setShowContextualCta] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("how-it-works");
+
+  const householdQuery = useQuery({
+    queryKey: ["household"],
+    queryFn: fetchHousehold,
+    retry: false,
+  });
+
+  const handleThemeChange = (choice: ThemeChoice) => {
+    setTheme(choice);
+    setThemePreference(choice);
+  };
+
+  useEffect(() => {
+    if (theme !== "system" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyThemeToDocument("system");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [theme]);
+
+  // M2 Contextual CTA: hide header CTA while hero CTA is visible (< 1024px), reveal when scrolled out
+  useEffect(() => {
+    const target = heroCtaRef.current;
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setShowContextualCta(!entry.isIntersecting);
+        }
+      },
+      { rootMargin: "-56px 0px 0px 0px", threshold: 0 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
+  // Track active section anchor via IntersectionObserver
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const elements = LANDING_NAV_ITEMS.map((item) => document.getElementById(item.id)).filter(
+      (el): el is HTMLElement => el !== null
+    );
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((entry) => entry.isIntersecting);
+        if (visible?.target.id) {
+          setActiveSection(visible.target.id);
+        }
+      },
+      { rootMargin: "-30% 0px -60% 0px" }
+    );
+    for (const el of elements) observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const handleOpenPurvai = () => {
+    if (householdQuery.data?.id) {
+      void navigate("/today");
+    } else {
+      void navigate("/welcome/location");
+    }
+  };
+
+  const handleNavigateSection = (id: string) => {
+    setActiveSection(id);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth" });
+    }
+  };
 
   return (
-    <OnboardingFrame step={1}>
-      <section className="purvai-verdict-hero space-y-6 p-6 sm:p-8">
-        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-text-2">
-          <Wind size={16} aria-hidden />
-          <span>Know the air. Act in time.</span>
+    <div className="flex min-h-screen flex-col bg-bg text-text">
+      <a href="#main-content" className="purvai-skip-link">
+        Skip to main content
+      </a>
+
+      <LandingHeader
+        activeSection={activeSection}
+        showContextualCta={showContextualCta}
+        onOpenPurvai={handleOpenPurvai}
+        onNavigateSection={handleNavigateSection}
+        theme={theme}
+        onThemeChange={handleThemeChange}
+      />
+
+      <main id="main-content" tabIndex={-1} className="flex-1">
+        <LandingHero
+          heroCtaRef={heroCtaRef}
+          onOpenPurvai={handleOpenPurvai}
+          onSeeHowItWorks={() => handleNavigateSection("how-it-works")}
+        />
+
+        {/* Anchor targets for header navigation until remaining landing sections are added */}
+        <div aria-hidden="true">
+          <div id="how-it-works" className="scroll-mt-20" />
+          <div id="your-day" className="scroll-mt-20" />
+          <div id="ai-safety" className="scroll-mt-20" />
+          <div id="data-and-privacy" className="scroll-mt-20" />
         </div>
+      </main>
 
-        <h1>Clear air-safety actions for your household</h1>
-
-        <p className="text-text-2">
-          Purvai turns official CPCB station readings and modelled CAMS air data into a clear daily
-          plan, tailored to who lives in your home.
-        </p>
-
-        <ul className="space-y-3 text-sm text-text-2">
-          <li className="flex items-start gap-2.5">
-            <ShieldCheck size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-            <span>Deterministic safety rules decide every verdict. No accounts required.</span>
-          </li>
-          <li className="flex items-start gap-2.5">
-            <ShieldCheck size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-            <span>Setup takes under 60 seconds and you can skip optional steps.</span>
-          </li>
-        </ul>
-
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={() => {
-              void navigate("/welcome/location");
-            }}
-            className="purvai-btn purvai-btn-primary"
+      <footer className="border-t border-border bg-surface px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 text-sm text-text-2">
+          <span>Purvai · Know the air. Act in time.</span>
+          <a
+            href="https://github.com/vanshdigitals/purvai-air-quality-assistant"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] items-center font-medium text-primary underline-offset-4 hover:underline"
           >
-            <span>Get started</span>
-            <ArrowRight size={18} aria-hidden />
-          </button>
+            GitHub
+          </a>
         </div>
-      </section>
-    </OnboardingFrame>
+      </footer>
+    </div>
   );
 }
