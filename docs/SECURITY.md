@@ -21,7 +21,7 @@ Pydantic `extra="forbid"`, ranges, lengths; streaming chunked body limit 64 KB (
 DB file mode 0600 where supported, under `data/`, not encrypted (full-disk encryption advised). Backups stay local. Exports are built in memory with `Content-Disposition: attachment`. CSV cells starting with `= + - @` get a `'` prefix.
 
 ## Logging and dependencies
-JSON logs to stdout. Never log prompts, chat, household flags, coordinates beyond 2 decimals or keys. Errors carry `request_id`. Pinned lockfiles, `pip-audit`, `npm audit`, `.github/dependabot.yml` (pip, npm, github-actions weekly).
+JSON logs to stdout. Never log prompts, chat, household flags, coordinates beyond 2 decimals or keys. Errors carry `request_id`. Dependencies use pinned lockfiles, are checked by `pip-audit` and `npm audit` in CI, and updates are applied manually (`.github/dependabot.yml` sets `open-pull-requests-limit: 0` so no automated PR branches are created).
 
 ## Privacy
 No accounts, analytics or third-party scripts. Location rounded before caching.
