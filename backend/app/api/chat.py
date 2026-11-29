@@ -119,11 +119,9 @@ async def post_chat(request: Request, body: ChatRequest) -> ChatResponse:
         )
         ctx_ms = int((time.perf_counter() - ctx_start) * MS_PER_SECOND)
         s_row = session.get(SettingsRecord, household.id)
+        ai_on = bool(s_row.ai_enabled) if s_row is not None else True
         gateway_res = await generate_chat_reply(
-            settings=settings,
-            context=context,
-            user_message=body.message,
-            ai_enabled=bool(s_row.ai_enabled) if s_row is not None else True,
+            settings=settings, context=context, user_message=body.message, ai_enabled=ai_on
         )
         assert isinstance(gateway_res.data, ChatReply)
         reply = gateway_res.data
