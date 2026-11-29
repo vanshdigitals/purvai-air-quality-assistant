@@ -1,7 +1,8 @@
 import { X } from "lucide-react";
-import { useEffect, useRef, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
 
 import type { AqiCategory } from "../../lib/api";
+import { useDialogFocusTrap } from "../../lib/modalFocus";
 
 interface WhatDoesThisMeanSheetProps {
   open: boolean;
@@ -24,23 +25,6 @@ const BAND_ROWS: readonly {
   { id: "very_poor", name: "Very Poor", aqiRange: "301–400", pm25: "121–250", pm10: "351–430" },
   { id: "severe", name: "Severe", aqiRange: "401+", pm25: "250+", pm10: "430+" },
 ];
-
-function trapModalTabKey(event: KeyboardEvent, dialog: HTMLElement | null) {
-  if (!dialog) return;
-  const focusable = dialog.querySelectorAll<HTMLElement>(
-    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-  );
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (!first || !last) return;
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
 
 function BandComparisonTable({ currentCategory }: { currentCategory: AqiCategory }) {
   return (
@@ -83,27 +67,13 @@ export function WhatDoesThisMeanSheet({
 }: WhatDoesThisMeanSheetProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const returnTarget = returnFocusRef.current;
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key === "Tab") trapModalTabKey(event, dialogRef.current);
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      returnTarget?.focus();
-    };
-  }, [open, onClose, returnFocusRef]);
+  useDialogFocusTrap({
+    open,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+    returnFocusRef,
+    onClose,
+  });
 
   if (!open) return null;
 
