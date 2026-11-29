@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     rate_limit_per_minute: int = 120
     trust_proxy_headers: bool = False
+    trusted_proxy_hops: int = Field(default=1, ge=1)
     cpcb_timeout_s: float = Field(default=20.0, ge=5.0, le=60.0)
     purvai_fake_providers: bool = False
     co2_estimates_enabled: bool = True
