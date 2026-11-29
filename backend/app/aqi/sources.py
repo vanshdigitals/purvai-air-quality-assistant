@@ -8,6 +8,7 @@ from typing import Literal
 import httpx
 from sqlmodel import Session
 
+from app.aqi.breakpoints import PollutantId
 from app.aqi.cache import (
     find_fresh_cpcb_cached,
     find_fresh_open_meteo_cached,
@@ -205,6 +206,47 @@ async def refresh_cpcb_in_background(
     return len(readings)
 
 
+def _persist_open_meteo_reading(
+    session: Session,
+    *,
+    req_lat: float,
+    req_lon: float,
+    observed_at: datetime,
+    pollutants: dict[PollutantId, float],
+    now: datetime,
+) -> CandidateObservation | None:
+    aqi_res = compute_overall_aqi(pollutants)
+    if aqi_res is None:
+        return None
+    source_label: Literal["Modelled", "Estimated"] = (
+        "Modelled" if aqi_res.meets_three_pollutant_rule else "Estimated"
+    )
+    upsert_observation(
+        session,
+        source_id="open_meteo",
+        station_id=None,
+        lat_r=round(req_lat, COORD_DECIMALS),
+        lon_r=round(req_lon, COORD_DECIMALS),
+        observed_at_iso=to_utc_iso(observed_at),
+        kind="current",
+        source_label=source_label,
+        pollutants_payload={"values": dict(pollutants)},
+        aqi=aqi_res.aqi,
+        fetched_at_iso=to_utc_iso(now),
+    )
+    session.commit()
+    return CandidateObservation(
+        source_id="open_meteo",
+        source_label=source_label,
+        station_name=None,
+        city=None,
+        distance_km=None,
+        observed_at=observed_at,
+        aqi_result=aqi_res,
+        served_from_cache=False,
+    )
+
+
 async def try_open_meteo(
     session: Session,
     *,
@@ -218,7 +260,6 @@ async def try_open_meteo(
     cached = find_fresh_open_meteo_cached(session, req_lat=req_lat, req_lon=req_lon, now=now)
     if cached is not None:
         return cached
-
     try:
         reading = await fetch_open_meteo_current(
             req_lat,
@@ -230,36 +271,11 @@ async def try_open_meteo(
     except ProviderError as exc:
         logger.warning(json.dumps({"event": "open_meteo_fetch_failed", "reason": str(exc)}))
         return None
-
-    aqi_res = compute_overall_aqi(reading.pollutants)
-    if aqi_res is None:
-        return None
-
-    source_label: Literal["Modelled", "Estimated"] = (
-        "Modelled" if aqi_res.meets_three_pollutant_rule else "Estimated"
-    )
-    upsert_observation(
+    return _persist_open_meteo_reading(
         session,
-        source_id="open_meteo",
-        station_id=None,
-        lat_r=round(req_lat, COORD_DECIMALS),
-        lon_r=round(req_lon, COORD_DECIMALS),
-        observed_at_iso=to_utc_iso(reading.observed_at),
-        kind="current",
-        source_label=source_label,
-        pollutants_payload={"values": dict(reading.pollutants)},
-        aqi=aqi_res.aqi,
-        fetched_at_iso=to_utc_iso(now),
-    )
-    session.commit()
-
-    return CandidateObservation(
-        source_id="open_meteo",
-        source_label=source_label,
-        station_name=None,
-        city=None,
-        distance_km=None,
+        req_lat=req_lat,
+        req_lon=req_lon,
         observed_at=reading.observed_at,
-        aqi_result=aqi_res,
-        served_from_cache=False,
+        pollutants=dict(reading.pollutants),
+        now=now,
     )

@@ -10,12 +10,14 @@ from app.aqi.cache import (
     find_fresh_cpcb_cached,
     find_fresh_open_meteo_cached,
     get_nearest_cached_cpcb_km,
+)
+from app.aqi.fallback import try_fallback_cache
+from app.aqi.forecast import get_air_forecast, get_hourly_forecast_points
+from app.aqi.household_ctx import (
     purge_old_observations,
     resolve_household_context,
     resolve_household_members,
-    try_fallback_cache,
 )
-from app.aqi.forecast import get_air_forecast, get_hourly_forecast_points
 from app.aqi.schemas import (
     CACHE_TTL,
     CPCB_BREAKER_COOLDOWN,
@@ -39,7 +41,7 @@ from app.aqi.sources import refresh_cpcb_in_background, try_cpcb, try_open_meteo
 from app.config import Settings
 from app.providers.base import ProviderError
 from app.rules.engine import compute_verdict
-from app.rules.grap import resolve_grap
+from app.rules.grap import GrapInfo, resolve_grap
 
 __all__ = [
     "CACHE_TTL",
@@ -122,31 +124,20 @@ async def _resolve_candidate(
     return candidate
 
 
-def _build_air_quality_response(
-    session: Session,
-    *,
+def _resolve_source_and_grap(
     candidate: CandidateObservation,
-    settings: Settings,
-    household_header: str | None,
+    primary_location: object,
     grap_path: Path | None,
-    now: datetime,
-) -> AirQualityResponse:
-    age_seconds = max(0.0, (now - candidate.observed_at).total_seconds())
-    age_minutes = int(age_seconds // SECONDS_PER_MINUTE)
-    stale = age_seconds > FRESHNESS_LIMIT.total_seconds()
-
-    _, member_kinds, primary_location = resolve_household_context(
-        session,
-        mode=settings.purvai_mode,
-        household_header=household_header,
-    )
-    verdict = compute_verdict(candidate.aqi_result.category, member_kinds)
+) -> tuple[SourceMeta, list[str], GrapInfo | None]:
     location_cities: tuple[str | None, ...] = (
-        (primary_location.city, primary_location.admin2, primary_location.admin1)
+        (
+            getattr(primary_location, "city", None),
+            getattr(primary_location, "admin2", None),
+            getattr(primary_location, "admin1", None),
+        )
         if primary_location is not None
         else ()
     )
-
     is_cpcb = candidate.source_id == "cpcb"
     source = SourceMeta(
         provider="CPCB" if is_cpcb else "Open-Meteo (CAMS)",
@@ -159,10 +150,23 @@ def _build_air_quality_response(
         config_path=grap_path,
         location_cities=location_cities,
     )
-    pollutants_out = {
-        pid: PollutantReadingOut(value=sub.value, unit=sub.unit, sub_index=sub.sub_index)
-        for pid, sub in candidate.aqi_result.sub_indices.items()
-    }
+    return source, attribution, grap
+
+
+def _build_air_quality_response(
+    session: Session,
+    *,
+    candidate: CandidateObservation,
+    settings: Settings,
+    household_header: str | None,
+    grap_path: Path | None,
+    now: datetime,
+) -> AirQualityResponse:
+    age_seconds = max(0.0, (now - candidate.observed_at).total_seconds())
+    _, member_kinds, primary_location = resolve_household_context(
+        session, mode=settings.purvai_mode, household_header=household_header
+    )
+    source, attribution, grap = _resolve_source_and_grap(candidate, primary_location, grap_path)
     return AirQualityResponse(
         aqi=candidate.aqi_result.aqi,
         aqi_is_floor=candidate.aqi_result.aqi_is_floor,
@@ -171,13 +175,16 @@ def _build_air_quality_response(
         source_label=candidate.source_label,
         source=source,
         observed_at=to_utc_iso(candidate.observed_at),
-        age_minutes=age_minutes,
-        stale=stale,
+        age_minutes=int(age_seconds // SECONDS_PER_MINUTE),
+        stale=age_seconds > FRESHNESS_LIMIT.total_seconds(),
         indicative=True,
         served_from_cache=candidate.served_from_cache,
         dominant_pollutant=candidate.aqi_result.dominant_pollutant,
-        pollutants=pollutants_out,
-        verdict=verdict,
+        pollutants={
+            pid: PollutantReadingOut(value=sub.value, unit=sub.unit, sub_index=sub.sub_index)
+            for pid, sub in candidate.aqi_result.sub_indices.items()
+        },
+        verdict=compute_verdict(candidate.aqi_result.category, member_kinds),
         grap=grap,
         attribution=attribution,
     )
