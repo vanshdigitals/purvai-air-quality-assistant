@@ -2,7 +2,7 @@
 
 Know the air. Act in time.
 
-Live demo: `[LIVE_URL]` · Technical docs: [docs/README.md](docs/README.md) · Code: https://github.com/vanshdigitals/Purvai
+Live demo: `[LIVE_URL]` · Technical docs: [docs/README.md](docs/README.md) · Code: https://github.com/vanshdigitals/purvai-air-quality-assistant
 
 ![Today screen on mobile in light mode showing the verdict card, AQI 312 Very Poor hero, and action cards](docs/screenshots/today-light-mobile.png)
 
@@ -57,7 +57,7 @@ Flow: pick location -> fetch CPCB or Open-Meteo -> compute AQI and household ver
 Requires Python 3.12 and Node.js LTS. API keys are optional (without them, Purvai uses Open-Meteo and standard advice).
 
 ```powershell
-git clone https://github.com/vanshdigitals/Purvai.git purvai; cd purvai
+git clone https://github.com/vanshdigitals/purvai-air-quality-assistant.git purvai; cd purvai
 Copy-Item .env.example .env
 cd backend
 py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1

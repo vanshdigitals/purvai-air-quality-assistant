@@ -167,7 +167,7 @@ export default function ImpactPage() {
         </div>
 
         {errorMsg ? (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-danger">
             {errorMsg}
           </p>
         ) : null}
@@ -175,7 +175,7 @@ export default function ImpactPage() {
         <button
           type="submit"
           disabled={createMutation.isPending}
-          className="rounded bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="rounded px-4 py-2 text-sm font-medium purvai-btn-primary disabled:opacity-50"
         >
           {createMutation.isPending ? "Saving..." : "Log trip"}
         </button>
@@ -207,7 +207,7 @@ export default function ImpactPage() {
         {activities.length === 0 ? (
           <p className="text-sm text-text-2">No trips logged in the last 7 days.</p>
         ) : viewMode === "chart" ? (
-          <div className="h-56 w-full" aria-label="CO2 saved bar chart">
+          <div className="h-56 w-full" role="img" aria-label="CO2 saved bar chart">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
                 <XAxis dataKey="label" />
@@ -248,7 +248,7 @@ export default function ImpactPage() {
                           <button
                             type="button"
                             onClick={() => deleteMutation.mutate(act.id)}
-                            className="text-red-600 underline"
+                            className="text-danger underline"
                           >
                             Confirm delete
                           </button>

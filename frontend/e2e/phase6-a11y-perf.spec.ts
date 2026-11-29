@@ -42,6 +42,7 @@ async function onboardAndMeasure(page: Page): Promise<number> {
 test.describe("Purvai Phase 6 A11Y & Performance", () => {
   test("axe passes on welcome routes in light & dark at 375x812 and 1280x800", async ({ page }) => {
     test.setTimeout(90_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     for (const vp of [
       { width: 375, height: 812 },
       { width: 1280, height: 800 },
@@ -50,7 +51,14 @@ test.describe("Purvai Phase 6 A11Y & Performance", () => {
       for (const route of WELCOME_ROUTES) {
         for (const theme of ["light", "dark"] as const) {
           await page.goto(route);
+          await page.locator("h1").first().waitFor({ state: "visible" });
           await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+          await page.evaluate(
+            () =>
+              new Promise<void>((r) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => r()))
+              )
+          );
           const results = await new AxeBuilder({ page }).analyze();
           const bad = results.violations.filter(
             (v) => v.impact === "serious" || v.impact === "critical"
@@ -63,6 +71,7 @@ test.describe("Purvai Phase 6 A11Y & Performance", () => {
 
   test("axe passes on all app routes in light & dark at 375x812 and 1280x800", async ({ page }) => {
     test.setTimeout(120_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await onboardAndMeasure(page);
 
     for (const vp of [
@@ -73,7 +82,15 @@ test.describe("Purvai Phase 6 A11Y & Performance", () => {
       for (const route of ALL_APP_ROUTES) {
         for (const theme of ["light", "dark"] as const) {
           await page.goto(route);
+          await page.locator("h1").first().waitFor({ state: "visible" });
+          await page.waitForLoadState("networkidle");
           await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+          await page.evaluate(
+            () =>
+              new Promise<void>((r) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => r()))
+              )
+          );
           const results = await new AxeBuilder({ page }).analyze();
           const bad = results.violations.filter(
             (v) => v.impact === "serious" || v.impact === "critical"

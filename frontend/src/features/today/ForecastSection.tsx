@@ -79,7 +79,7 @@ export default function ForecastSection({ forecast }: ForecastSectionProps) {
       </div>
 
       {!showTable ? (
-        <div className="h-[260px] w-full" aria-label="12-hour AQI forecast chart">
+        <div className="h-[260px] w-full" role="img" aria-label="12-hour AQI forecast chart">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 4 }}>
               {BANDS.map((band) => (

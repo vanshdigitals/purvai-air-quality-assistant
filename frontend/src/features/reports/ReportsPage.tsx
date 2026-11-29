@@ -162,7 +162,7 @@ export default function ReportsPage() {
       {errorMsg ? (
         <p
           role="alert"
-          className="rounded border border-red-400 bg-red-50 p-3 text-sm text-red-700"
+          className="rounded border border-danger bg-danger-tint p-3 text-sm text-danger"
         >
           {errorMsg}
         </p>
@@ -174,7 +174,7 @@ export default function ReportsPage() {
           <button
             type="button"
             onClick={() => void handleReportDownload("pdf")}
-            className="rounded bg-accent px-4 py-2 text-sm font-medium text-white"
+            className="rounded px-4 py-2 text-sm font-medium purvai-btn-primary"
           >
             Download PDF
           </button>
@@ -218,7 +218,7 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={() => void handleConfirmImport()}
-                className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-white"
+                className="rounded px-3 py-1.5 text-sm font-medium purvai-btn-primary"
               >
                 Confirm replace import
               </button>
@@ -274,8 +274,8 @@ export default function ReportsPage() {
         </div>
       ) : null}
 
-      <div className="rounded-lg border border-red-300 bg-surface p-4 space-y-3">
-        <h2 className="text-base font-semibold text-red-700">Clear all data</h2>
+      <div className="rounded-lg border border-danger bg-surface p-4 space-y-3">
+        <h2 className="text-base font-semibold text-danger">Clear all data</h2>
         {confirmClear ? (
           <div className="space-y-3">
             <label className="block text-sm">
@@ -313,7 +313,7 @@ export default function ReportsPage() {
           <button
             type="button"
             onClick={() => setConfirmClear(true)}
-            className="rounded border border-red-400 px-4 py-2 text-sm font-medium text-red-700"
+            className="rounded border border-danger px-4 py-2 text-sm font-medium text-danger"
           >
             Delete all household data
           </button>
