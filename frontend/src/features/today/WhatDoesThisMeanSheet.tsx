@@ -25,6 +25,56 @@ const BAND_ROWS: readonly {
   { id: "severe", name: "Severe", aqiRange: "401+", pm25: "250+", pm10: "430+" },
 ];
 
+function trapModalTabKey(event: KeyboardEvent, dialog: HTMLElement | null) {
+  if (!dialog) return;
+  const focusable = dialog.querySelectorAll<HTMLElement>(
+    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+  );
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (!first || !last) return;
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function BandComparisonTable({ currentCategory }: { currentCategory: AqiCategory }) {
+  return (
+    <table className="w-full border-collapse text-left text-sm">
+      <thead>
+        <tr className="border-b border-border text-xs font-medium text-muted">
+          <th className="py-2 pr-3">Category</th>
+          <th className="py-2 pr-3">AQI</th>
+          <th className="py-2 pr-3">PM2.5</th>
+          <th className="py-2">PM10</th>
+        </tr>
+      </thead>
+      <tbody>
+        {BAND_ROWS.map((row) => {
+          const active = row.id === currentCategory;
+          return (
+            <tr
+              key={row.id}
+              className={`border-b border-border last:border-b-0 ${
+                active ? "bg-selected font-medium" : ""
+              }`}
+            >
+              <td className="py-2 pr-3">{row.name}</td>
+              <td className="tabular-data py-2 pr-3">{row.aqiRange}</td>
+              <td className="tabular-data py-2 pr-3">{row.pm25}</td>
+              <td className="tabular-data py-2">{row.pm10}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 export function WhatDoesThisMeanSheet({
   open,
   currentCategory,
@@ -45,22 +95,7 @@ export function WhatDoesThisMeanSheet({
         onClose();
         return;
       }
-      if (event.key === "Tab" && dialogRef.current) {
-        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (!first || !last) return;
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
+      if (event.key === "Tab") trapModalTabKey(event, dialogRef.current);
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -96,34 +131,7 @@ export function WhatDoesThisMeanSheet({
           </button>
         </div>
 
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border text-xs font-medium text-muted">
-              <th className="py-2 pr-3">Category</th>
-              <th className="py-2 pr-3">AQI</th>
-              <th className="py-2 pr-3">PM2.5</th>
-              <th className="py-2">PM10</th>
-            </tr>
-          </thead>
-          <tbody>
-            {BAND_ROWS.map((row) => {
-              const active = row.id === currentCategory;
-              return (
-                <tr
-                  key={row.id}
-                  className={`border-b border-border last:border-b-0 ${
-                    active ? "bg-selected font-medium" : ""
-                  }`}
-                >
-                  <td className="py-2 pr-3">{row.name}</td>
-                  <td className="tabular-data py-2 pr-3">{row.aqiRange}</td>
-                  <td className="tabular-data py-2 pr-3">{row.pm25}</td>
-                  <td className="tabular-data py-2">{row.pm10}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <BandComparisonTable currentCategory={currentCategory} />
 
         <div className="space-y-2 text-sm text-text-2">
           <p>
