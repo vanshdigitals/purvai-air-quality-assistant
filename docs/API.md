@@ -14,7 +14,7 @@ Base `http://localhost:8000/api/v1` or `https://<service>.run.app/api/v1`. JSON 
 | GET /health | Liveness, mode, DB status | Phase 1 |
 | GET /air?lat&lon | Current AQI | FR-02 |
 | GET /air/forecast?lat&lon&hours=12 | Forecast | FR-07 |
-| GET /air/history?location_id&days=7 | History | FR-12 |
+| GET /air/history?location_id&days=7 | History (Planned, not built) | FR-12 |
 | GET /locations/search?q | Geocoding proxy | FR-01 |
 | GET, PUT /household | Members, location, settings | FR-01 |
 | POST /plan | Today's or tomorrow's plan | FR-06 |

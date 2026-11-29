@@ -143,7 +143,8 @@ Open `http://localhost:5173`. Startup runs migrations. Tests: `pytest` in `backe
 - GRAP stage is updated manually in `config/grap.json`.
 - Demo data resets on restart and every 24 hours.
 - Free AI tier limits are account-specific and not guaranteed.
-- FR-10 compare, FR-12 history, and `ImpactExplanation` AI wording are not built.
+- FR-10: the compare API (`GET /api/v1/impact/compare`) exists; there is no screen for it yet.
+- FR-12 history and `ImpactExplanation` AI wording are not built.
 - Not medical advice; consult a doctor if symptoms persist.
 
 ## Live demo
