@@ -1,7 +1,5 @@
 """Ask Purvai chat and conversation history endpoints."""
 
-import json
-import logging
 import time
 from typing import Literal
 
@@ -11,24 +9,25 @@ from sqlalchemy import delete
 from sqlmodel import Session, col, select
 
 from app.ai.context import build_ai_context
-from app.ai.gateway import generate_chat_reply
+from app.ai.gateway import GatewayResult, generate_chat_reply
 from app.ai.schemas.v1.models import ChatReply, DataCitedLiteral, Recommendation
-from app.api.errors import ApiStatusError
+from app.api.chat_service import (
+    MAX_CHAT_MESSAGE_LEN,
+    MS_PER_SECOND,
+    compute_grounding_note,
+    fetch_chat_air_and_forecast,
+    log_chat_timings,
+    persist_chat_messages,
+)
 from app.api.household import resolve_existing_household
 from app.api.rate_limit import limiter
-from app.aqi.pipeline import (
-    AirForecastResponse,
-    get_air_forecast,
-    get_air_quality,
-    to_utc_iso,
-    utc_now,
-)
+from app.aqi.pipeline import AirQualityResponse, get_air_forecast, get_air_quality, utc_now
 from app.db.models import Conversation, Message, SettingsRecord
-from app.providers.base import ProviderError
 from app.rules.catalogue import Category
 
 router = APIRouter()
-logger = logging.getLogger("purvai")
+
+CONVERSATION_HISTORY_LIMIT = 50
 
 
 class ChatRequest(BaseModel):
@@ -42,7 +41,7 @@ class ChatRequest(BaseModel):
     @classmethod
     def _validate_message(cls, raw: str) -> str:
         trimmed = raw.strip()
-        if not trimmed or len(trimmed) > 500:
+        if not trimmed or len(trimmed) > MAX_CHAT_MESSAGE_LEN:
             raise ValueError("message must be between 1 and 500 characters after trimming.")
         return trimmed
 
@@ -95,46 +94,20 @@ class ConversationsResponse(BaseModel):
 @limiter.limit("20/minute")
 async def post_chat(request: Request, body: ChatRequest) -> ChatResponse:
     """Answer an air-safety question using server context, guardrails, and fallback chain."""
-    settings = request.app.state.settings
-    engine = request.app.state.engine
-    household_header = request.headers.get("X-Purvai-Household")
-    cpcb_breaker = getattr(request.app.state, "cpcb_breaker", None)
+    settings, engine = request.app.state.settings, request.app.state.engine
     total_start = time.perf_counter()
 
     with Session(engine) as session:
         household, member_kinds, primary_loc = resolve_existing_household(request, session)
-
-        air_start = time.perf_counter()
-        try:
-            air = await get_air_quality(
-                session,
-                settings=settings,
-                lat=primary_loc.lat,
-                lon=primary_loc.lon,
-                household_header=household_header,
-                cpcb_breaker=cpcb_breaker,
-                prefer_cache=True,
-            )
-        except ProviderError as exc:
-            raise ApiStatusError(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                code="PROVIDER_UNAVAILABLE",
-                message="Air quality data is temporarily unavailable. Please try again shortly.",
-            ) from exc
-
-        forecast: AirForecastResponse | None = None
-        try:
-            forecast = await get_air_forecast(
-                session,
-                settings=settings,
-                lat=primary_loc.lat,
-                lon=primary_loc.lon,
-                hours=12,
-            )
-        except ProviderError:
-            forecast = None
-        air_fetch_ms = int((time.perf_counter() - air_start) * 1000)
-
+        air, forecast, air_fetch_ms = await fetch_chat_air_and_forecast(
+            session,
+            settings=settings,
+            primary_loc=primary_loc,
+            household_header=request.headers.get("X-Purvai-Household"),
+            cpcb_breaker=getattr(request.app.state, "cpcb_breaker", None),
+            get_air_fn=get_air_quality,
+            get_forecast_fn=get_air_forecast,
+        )
         now = utc_now()
         ctx_start = time.perf_counter()
         context = build_ai_context(
@@ -144,109 +117,57 @@ async def post_chat(request: Request, body: ChatRequest) -> ChatResponse:
             city=primary_loc.city,
             now_utc=now,
         )
-        context_build_ms = int((time.perf_counter() - ctx_start) * 1000)
-
-        settings_row = session.get(SettingsRecord, household.id)
-        ai_enabled = bool(settings_row.ai_enabled) if settings_row is not None else True
-        save_chat = bool(settings_row.save_chat) if settings_row is not None else False
-
+        ctx_ms = int((time.perf_counter() - ctx_start) * MS_PER_SECOND)
+        s_row = session.get(SettingsRecord, household.id)
         gateway_res = await generate_chat_reply(
             settings=settings,
             context=context,
             user_message=body.message,
-            ai_enabled=ai_enabled,
+            ai_enabled=bool(s_row.ai_enabled) if s_row is not None else True,
         )
         assert isinstance(gateway_res.data, ChatReply)
         reply = gateway_res.data
-
-        total_ms = int((time.perf_counter() - total_start) * 1000)
-        logger.debug(
-            json.dumps(
-                {
-                    "event": "chat_stage_timings",
-                    "air_fetch_ms": air_fetch_ms,
-                    "context_build_ms": context_build_ms,
-                    "primary_provider_ms": gateway_res.primary_provider_ms,
-                    "fallback_provider_ms": gateway_res.fallback_provider_ms,
-                    "guard_ms": gateway_res.guard_ms,
-                    "total_ms": total_ms,
-                }
-            )
+        log_chat_timings(
+            air_fetch_ms=air_fetch_ms,
+            context_build_ms=ctx_ms,
+            gateway_res=gateway_res,
+            total_start=total_start,
         )
-
-        if save_chat:
-            convo = session.exec(
-                select(Conversation)
-                .where(Conversation.household_id == household.id)
-                .order_by(col(Conversation.id).asc())
-            ).first()
-            if convo is None:
-                convo = Conversation(
-                    household_id=household.id,
-                    started_at=to_utc_iso(now),
-                )
-                session.add(convo)
-                session.flush()
-            assert convo.id is not None
-            ts_iso = to_utc_iso(now)
-            session.add(
-                Message(
-                    conversation_id=convo.id,
-                    role="user",
-                    text=body.message[:500],
-                    generated_by="user",
-                    created_at=ts_iso,
-                )
+        if bool(s_row.save_chat) if s_row is not None else False:
+            persist_chat_messages(
+                session,
+                household_id=household.id,
+                now=now,
+                user_text=body.message,
+                assistant_text=reply.answer,
+                generated_by=gateway_res.generated_by,
             )
-            session.add(
-                Message(
-                    conversation_id=convo.id,
-                    role="assistant",
-                    text=reply.answer[:600],
-                    generated_by=gateway_res.generated_by,
-                    created_at=ts_iso,
-                )
-            )
-            session.commit()
 
-        answer_lower = reply.answer.lower()
-        grounding_parts: list[str] = []
-        if air.source_label == "Modelled" and "modelled" not in answer_lower:
-            grounding_parts.append("This is a modelled estimate.")
-        if air.stale:
-            age_hours = max(1, round(air.age_minutes / 60))
-            age_tokens = (
-                f"{age_hours} hour",
-                f"{age_hours} hr",
-                f"{air.age_minutes} min",
-                "hours old",
-                "hour old",
-                "minutes old",
-            )
-            if not any(tok in answer_lower for tok in age_tokens):
-                unit = "hour" if age_hours == 1 else "hours"
-                grounding_parts.append(f"Data is {age_hours} {unit} old.")
-        grounding_note = " ".join(grounding_parts) if grounding_parts else None
+    return _build_chat_response(reply, air, gateway_res)
 
-        return ChatResponse(
-            schema_version=reply.schema_version,
-            verdict_level=reply.verdict_level,
-            answer=reply.answer,
-            data_cited=reply.data_cited,
-            recommendations=reply.recommendations,
-            needs_doctor_note=reply.needs_doctor_note,
-            out_of_scope=reply.out_of_scope,
-            generated_by=gateway_res.generated_by,
-            note=gateway_res.note,
-            grounding_note=grounding_note,
-            aqi=air.aqi,
-            category=air.category,
-            source_label=air.source_label,
-            observed_at=air.observed_at,
-            age_minutes=air.age_minutes,
-            stale=air.stale,
-            grap_stage=air.grap.stage if air.grap is not None else None,
-        )
+
+def _build_chat_response(
+    reply: ChatReply, air: AirQualityResponse, gateway_res: GatewayResult
+) -> ChatResponse:
+    return ChatResponse(
+        schema_version=reply.schema_version,
+        verdict_level=reply.verdict_level,
+        answer=reply.answer,
+        data_cited=reply.data_cited,
+        recommendations=reply.recommendations,
+        needs_doctor_note=reply.needs_doctor_note,
+        out_of_scope=reply.out_of_scope,
+        generated_by=gateway_res.generated_by,
+        note=gateway_res.note,
+        grounding_note=compute_grounding_note(air, reply.answer),
+        aqi=air.aqi,
+        category=air.category,
+        source_label=air.source_label,
+        observed_at=air.observed_at,
+        age_minutes=air.age_minutes,
+        stale=air.stale,
+        grap_stage=air.grap.stage if air.grap is not None else None,
+    )
 
 
 @router.get("/conversations", response_model=ConversationsResponse)
@@ -260,10 +181,8 @@ async def get_conversations(request: Request) -> ConversationsResponse:
             .join(Conversation, col(Message.conversation_id) == col(Conversation.id))
             .where(col(Conversation.household_id) == household.id)
             .order_by(col(Message.id).desc())
-            .limit(50)
+            .limit(CONVERSATION_HISTORY_LIMIT)
         ).all()
-
-        ordered = list(reversed(rows))
         return ConversationsResponse(
             messages=[
                 ConversationMessageOut(
@@ -281,7 +200,7 @@ async def get_conversations(request: Request) -> ConversationsResponse:
                     ),
                     created_at=row.created_at,
                 )
-                for row in ordered
+                for row in reversed(rows)
             ]
         )
 
