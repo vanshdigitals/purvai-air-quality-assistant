@@ -20,7 +20,6 @@ from app.aqi.pipeline import (
 )
 from app.config import Settings
 from app.db.models import DailyPlan, Household, Location, SettingsRecord
-from app.rules.catalogue import Category
 from app.rules.engine import compute_verdict
 from app.rules.plan_ai import generate_plan_ai_metadata, merge_period_items
 from app.rules.plan_store import (
@@ -119,14 +118,19 @@ def _ai_should_run(req: _PlanRequest) -> bool:
     return ai_enabled and bool(s.purvai_fake_providers or s.gemini_api_key or s.groq_api_key)
 
 
+@dataclass(frozen=True)
+class _PlanInputs:
+    forecast_hours: list[ForecastHourOut]
+    obs_id: int | None
+    air_obj: AirQualityResponse | None
+    source_label: Literal["Measured", "Modelled", "Estimated"]
+    periods_rule_data: list[dict[str, Any]]
+    worst_aqi: int
+
+
 async def _load_plan_inputs(
-    req: _PlanRequest,
-) -> tuple[
-    list[ForecastHourOut],
-    int | None,
-    AirQualityResponse | None,
-    Literal["Measured", "Modelled", "Estimated"],
-]:
+    req: _PlanRequest, day_midnight: datetime, now_ist: datetime
+) -> _PlanInputs:
     lat, lon = req.location.lat, req.location.lon
     forecast_hours, obs_id = await get_hourly_forecast_points(
         req.session, settings=req.settings, lat=lat, lon=lon, now=req.now_utc
@@ -144,25 +148,28 @@ async def _load_plan_inputs(
         if req.day == "today"
         else None
     )
-    source_label: Literal["Measured", "Modelled", "Estimated"] = (
-        air_obj.source_label if air_obj is not None else "Modelled"
+    periods_rule_data, worst_aqi = _compute_periods_rule_data(
+        day=req.day,
+        now_ist=now_ist,
+        day_midnight_ist=day_midnight,
+        forecast_hours=forecast_hours,
+        current_aqi=air_obj.aqi if air_obj else None,
+        member_kinds=req.member_kinds,
     )
-    return forecast_hours, obs_id, air_obj, source_label
+    return _PlanInputs(
+        forecast_hours=forecast_hours,
+        obs_id=obs_id,
+        air_obj=air_obj,
+        source_label=air_obj.source_label if air_obj is not None else "Modelled",
+        periods_rule_data=periods_rule_data,
+        worst_aqi=worst_aqi,
+    )
 
 
 async def _generate_and_save_plan(
-    req: _PlanRequest,
-    *,
-    existing_plan: DailyPlan | None,
-    periods_rule_data: list[dict[str, Any]],
-    worst_plan_aqi: int,
-    overall_level: Category,
-    obs_id: int | None,
-    air_obj: AirQualityResponse | None,
-    forecast_hours: list[ForecastHourOut],
-    source_label: Literal["Measured", "Modelled", "Estimated"],
-    ai_will_run: bool,
+    req: _PlanRequest, inputs: _PlanInputs, existing_plan: DailyPlan | None, ai_will_run: bool
 ) -> DailyPlanResponse:
+    overall_level = category_for_aqi(inputs.worst_aqi)
     generated_by: Literal["rules", "gemini", "groq", "template"] = "rules"
     summary, note = None, None
     ai_wording: dict[str, dict[str, tuple[str, str]]] = {}
@@ -174,21 +181,21 @@ async def _generate_and_save_plan(
             member_kinds=req.member_kinds,
             household_header=req.household_header,
             cpcb_breaker=req.cpcb_breaker,
-            air_obj=air_obj,
-            forecast_hours=forecast_hours,
-            periods_rule_data=periods_rule_data,
-            worst_plan_aqi=worst_plan_aqi,
+            air_obj=inputs.air_obj,
+            forecast_hours=inputs.forecast_hours,
+            periods_rule_data=inputs.periods_rule_data,
+            worst_plan_aqi=inputs.worst_aqi,
             overall_level=overall_level,
             now_utc=req.now_utc,
         )
-    periods_out, whys_cache = merge_period_items(periods_rule_data, generated_by, ai_wording)
+    periods_out, whys_cache = merge_period_items(inputs.periods_rule_data, generated_by, ai_wording)
     generated_at_iso = persist_daily_plan(
         req.session,
         existing_plan=existing_plan,
         household_id=req.household.id,
         plan_date_str=req.plan_date_str,
         overall_level=overall_level,
-        obs_id=obs_id,
+        obs_id=inputs.obs_id,
         generated_by=generated_by,
         now_utc=req.now_utc,
         periods_out=periods_out,
@@ -204,7 +211,7 @@ async def _generate_and_save_plan(
         day=req.day,
         generated_by=generated_by,
         generated_at=generated_at_iso,
-        source_label=source_label,
+        source_label=inputs.source_label,
         summary=summary,
         note=note,
         periods=periods_out,
@@ -243,51 +250,38 @@ async def build_daily_plan(
         plan_ai_cache,
         cpcb_breaker,
     )
-    forecast_hours, obs_id, air_obj, source_label = await _load_plan_inputs(req)
-    periods_rule_data, worst_aqi = _compute_periods_rule_data(
-        day=day,
-        now_ist=now_ist,
-        day_midnight_ist=day_midnight,
-        forecast_hours=forecast_hours,
-        current_aqi=air_obj.aqi if air_obj else None,
-        member_kinds=member_kinds,
-    )
-    overall_level = category_for_aqi(worst_aqi)
+    return await _execute_plan_build(req, day_midnight, now_ist)
+
+
+async def _execute_plan_build(
+    req: _PlanRequest, day_midnight: datetime, now_ist: datetime
+) -> DailyPlanResponse:
+    inputs = await _load_plan_inputs(req, day_midnight, now_ist)
     ai_will_run = _ai_should_run(req)
     existing, stored_items = load_existing_plan(
-        session, household_id=household.id, plan_date_str=req.plan_date_str
+        req.session, household_id=req.household.id, plan_date_str=req.plan_date_str
     )
-    if (
+    reusable = (
         existing is not None
-        and existing.verdict_level == overall_level
+        and existing.verdict_level == category_for_aqi(inputs.worst_aqi)
         and can_reuse_existing_plan(
             existing_plan=existing,
             stored_items=stored_items,
-            periods_rule_data=periods_rule_data,
-            now_utc=now_utc,
-            rebuild=rebuild,
+            periods_rule_data=inputs.periods_rule_data,
+            now_utc=req.now_utc,
+            rebuild=req.rebuild,
             ai_will_run=ai_will_run,
         )
-    ):
+    )
+    if reusable and existing is not None:
         return build_reused_plan_response(
             existing_plan=existing,
             stored_items=stored_items,
-            periods_rule_data=periods_rule_data,
-            household_id=household.id,
+            periods_rule_data=inputs.periods_rule_data,
+            household_id=req.household.id,
             plan_date_str=req.plan_date_str,
-            day=day,
-            source_label=source_label,
-            plan_ai_cache=plan_ai_cache,
+            day=req.day,
+            source_label=inputs.source_label,
+            plan_ai_cache=req.plan_ai_cache,
         )
-    return await _generate_and_save_plan(
-        req,
-        existing_plan=existing,
-        periods_rule_data=periods_rule_data,
-        worst_plan_aqi=worst_aqi,
-        overall_level=overall_level,
-        obs_id=obs_id,
-        air_obj=air_obj,
-        forecast_hours=forecast_hours,
-        source_label=source_label,
-        ai_will_run=ai_will_run,
-    )
+    return await _generate_and_save_plan(req, inputs, existing, ai_will_run)
