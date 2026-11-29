@@ -25,7 +25,7 @@ test.describe("Purvai Landing Header + Hero", () => {
       await expect(page.getByText("Illustrative · Noida · Modelled · 08:00 IST")).toBeVisible();
       await expect(page.getByText("Stay indoors today. Run the purifier.")).toBeVisible();
       await expect(page.getByText("Very Poor · AQI 318 · Illustrative")).toBeVisible();
-      await expect(page.getByText("GRAP Stage III in force · Illustrative")).toBeVisible();
+      await expect(page.getByText("GRAP Stage II in force · Illustrative")).toBeVisible();
       await expect(page.getByText("Verdict from fixed rules.")).toBeVisible();
       await expect(page.getByText("Every number shows its source and time.")).toBeVisible();
 
@@ -60,7 +60,7 @@ test.describe("Purvai Landing Header + Hero", () => {
     }
   });
 
-  test("desktop 1440px header: centered nav, Appearance menu, scroll elevation, and axe", async ({
+  test("desktop 1440px header: brand, Appearance menu, hero onboarding link, and axe", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -70,18 +70,12 @@ test.describe("Purvai Landing Header + Hero", () => {
     const headerBox = await header.boundingBox();
     expect(headerBox?.height).toBe(64);
 
-    // Nav is genuinely centered within the header container
-    const navCentered = await page.evaluate(() => {
-      const container = document.querySelector("header > div");
-      const nav = document.querySelector("header nav");
-      if (!container || !nav) return false;
-      const cRect = container.getBoundingClientRect();
-      const nRect = nav.getBoundingClientRect();
-      const cCenter = cRect.left + cRect.width / 2;
-      const nCenter = nRect.left + nRect.width / 2;
-      return Math.abs(cCenter - nCenter) <= 2;
-    });
-    expect(navCentered).toBe(true);
+    await expect(header.getByRole("link", { name: "Purvai" })).toBeVisible();
+    await expect(page.locator("header nav a")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Set up your household" })).toHaveAttribute(
+      "href",
+      "/welcome/location"
+    );
 
     // Theme menu opens and switches to dark & light
     await page.getByRole("button", { name: "Appearance" }).click();

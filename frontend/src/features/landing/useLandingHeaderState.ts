@@ -62,7 +62,7 @@ export function useThemeMenuDismiss(
 
 export function useMobileDrawerFocus(
   open: boolean,
-  firstLinkRef: RefObject<HTMLAnchorElement | null>,
+  initialFocusRef: RefObject<HTMLElement | null>,
   toggleRef: RefObject<HTMLButtonElement | null>,
   wasOpenRef: RefObject<boolean>,
   onClose: () => void
@@ -72,7 +72,7 @@ export function useMobileDrawerFocus(
       wasOpenRef.current = true;
       const previousOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
-      const raf = window.requestAnimationFrame(() => firstLinkRef.current?.focus());
+      const raf = window.requestAnimationFrame(() => initialFocusRef.current?.focus());
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") onClose();
       };
@@ -88,5 +88,5 @@ export function useMobileDrawerFocus(
       wasOpenRef.current = false;
       toggleRef.current?.focus();
     }
-  }, [open, firstLinkRef, toggleRef, wasOpenRef, onClose]);
+  }, [open, initialFocusRef, toggleRef, wasOpenRef, onClose]);
 }

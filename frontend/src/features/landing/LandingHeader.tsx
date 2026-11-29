@@ -10,19 +10,6 @@ import {
   useThemeMenuDismiss,
 } from "./useLandingHeaderState";
 
-export interface LandingNavItem {
-  id: string;
-  label: string;
-  href: string;
-}
-
-export const LANDING_NAV_ITEMS: readonly LandingNavItem[] = [
-  { id: "how-it-works", label: "How it works", href: "#how-it-works" },
-  { id: "your-day", label: "Your day", href: "#your-day" },
-  { id: "ai-safety", label: "AI safety", href: "#ai-safety" },
-  { id: "data-and-privacy", label: "Data and privacy", href: "#data-and-privacy" },
-];
-
 const THEME_OPTIONS: readonly { value: ThemeChoice; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
@@ -30,10 +17,8 @@ const THEME_OPTIONS: readonly { value: ThemeChoice; label: string }[] = [
 ];
 
 interface LandingHeaderProps {
-  activeSection: string;
   showContextualCta: boolean;
   onOpenPurvai: () => void;
-  onNavigateSection: (id: string) => void;
   theme: ThemeChoice;
   onThemeChange: (choice: ThemeChoice) => void;
 }
@@ -42,41 +27,6 @@ function ThemeIcon({ theme }: { theme: ThemeChoice }) {
   if (theme === "dark") return <Moon size={18} aria-hidden />;
   if (theme === "light") return <Sun size={18} aria-hidden />;
   return <Monitor size={18} aria-hidden />;
-}
-
-function DesktopNavLinks({
-  activeSection,
-  onNavigateSection,
-}: {
-  activeSection: string;
-  onNavigateSection: (id: string) => void;
-}) {
-  return (
-    <nav aria-label="Primary" className="hidden lg:flex lg:items-center lg:gap-7">
-      {LANDING_NAV_ITEMS.map((item) => {
-        const isActive = activeSection === item.id;
-        return (
-          <a
-            key={item.id}
-            href={item.href}
-            onClick={() => onNavigateSection(item.id)}
-            aria-current={isActive ? "true" : undefined}
-            className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-medium no-underline transition-colors duration-150 ${
-              isActive ? "text-text" : "text-text-2 hover:text-text"
-            }`}
-          >
-            <span>{item.label}</span>
-            {isActive && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-1.5 h-[2px] rounded-full bg-primary"
-              />
-            )}
-          </a>
-        );
-      })}
-    </nav>
-  );
 }
 
 function DesktopThemeMenu({
@@ -168,10 +118,8 @@ function ContextualCtaButton({
 }
 
 export function LandingHeader({
-  activeSection,
   showContextualCta,
   onOpenPurvai,
-  onNavigateSection,
   theme,
   onThemeChange,
 }: LandingHeaderProps) {
@@ -181,15 +129,9 @@ export function LandingHeader({
   const isDesktop = useDesktopBreakpoint(closeMobile);
 
   const mobileToggleRef = useRef<HTMLButtonElement>(null);
-  const firstMobileLinkRef = useRef<HTMLAnchorElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const wasMobileOpenRef = useRef(false);
-  useMobileDrawerFocus(
-    mobileMenuOpen,
-    firstMobileLinkRef,
-    mobileToggleRef,
-    wasMobileOpenRef,
-    closeMobile
-  );
+  useMobileDrawerFocus(mobileMenuOpen, drawerRef, mobileToggleRef, wasMobileOpenRef, closeMobile);
 
   const headerElevated = scrolled || mobileMenuOpen;
   const headerCtaVisible = isDesktop || showContextualCta;
@@ -201,19 +143,15 @@ export function LandingHeader({
           headerElevated ? "border-border bg-surface" : "border-transparent bg-transparent"
         }`}
       >
-        <div className="mx-auto grid h-full max-w-[1200px] grid-cols-[1fr_auto] items-center gap-3 px-4 sm:px-6 lg:grid-cols-[1fr_auto_1fr] lg:px-8">
-          <div className="flex items-center justify-self-start">
-            <a
-              href="#top"
-              className="inline-flex min-h-[44px] items-center font-heading text-lg font-semibold tracking-tight text-primary no-underline"
-            >
-              Purvai
-            </a>
-          </div>
+        <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <a
+            href="#top"
+            className="inline-flex min-h-[44px] items-center font-heading text-lg font-semibold tracking-tight text-primary no-underline"
+          >
+            Purvai
+          </a>
 
-          <DesktopNavLinks activeSection={activeSection} onNavigateSection={onNavigateSection} />
-
-          <div className="flex items-center justify-end gap-2 justify-self-end sm:gap-3">
+          <div className="flex items-center justify-end gap-2 sm:gap-3">
             <DesktopThemeMenu theme={theme} onThemeChange={onThemeChange} />
             <ContextualCtaButton visible={headerCtaVisible} onOpenPurvai={onOpenPurvai} />
 
@@ -234,11 +172,8 @@ export function LandingHeader({
 
       {mobileMenuOpen && (
         <LandingMobileDrawer
-          navItems={LANDING_NAV_ITEMS}
-          activeSection={activeSection}
           theme={theme}
-          firstLinkRef={firstMobileLinkRef}
-          onNavigateSection={onNavigateSection}
+          drawerRef={drawerRef}
           onThemeChange={onThemeChange}
           onOpenPurvai={onOpenPurvai}
           onClose={closeMobile}

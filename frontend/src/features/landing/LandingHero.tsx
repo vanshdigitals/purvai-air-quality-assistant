@@ -1,10 +1,10 @@
 import { ArrowRight } from "lucide-react";
 import type { RefObject } from "react";
+import { Link } from "react-router";
 
 interface LandingHeroProps {
   heroCtaRef: RefObject<HTMLButtonElement | null>;
   onOpenPurvai: () => void;
-  onSeeHowItWorks: () => void;
 }
 
 export function HeroVerdictSpecimen() {
@@ -42,7 +42,7 @@ export function HeroVerdictSpecimen() {
               <span className="tabular-data">Very Poor · AQI 318 · Illustrative</span>
             </div>
             <div className="text-xs font-medium text-text-2">
-              GRAP Stage III in force · Illustrative
+              GRAP Stage II in force · Illustrative
             </div>
           </div>
         </div>
@@ -56,7 +56,7 @@ export function HeroVerdictSpecimen() {
   );
 }
 
-export function LandingHero({ heroCtaRef, onOpenPurvai, onSeeHowItWorks }: LandingHeroProps) {
+export function LandingHero({ heroCtaRef, onOpenPurvai }: LandingHeroProps) {
   return (
     <section
       id="top"
@@ -88,16 +88,9 @@ export function LandingHero({ heroCtaRef, onOpenPurvai, onSeeHowItWorks }: Landi
             <ArrowRight size={18} aria-hidden />
           </button>
 
-          <a
-            href="#how-it-works"
-            onClick={(event) => {
-              event.preventDefault();
-              onSeeHowItWorks();
-            }}
-            className="purvai-btn purvai-btn-secondary px-6 text-base"
-          >
-            See how it works
-          </a>
+          <Link to="/welcome/location" className="purvai-btn purvai-btn-secondary px-6 text-base">
+            Set up your household
+          </Link>
         </div>
       </div>
 
