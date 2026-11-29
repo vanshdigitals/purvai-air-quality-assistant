@@ -122,6 +122,7 @@ def test_permissive_wording_blocked_at_severe_with_child(sentence: str) -> None:
         "Outdoor play is unsafe this evening.",
         "Keep the windows closed and stay indoors.",
         "Is it safe to go out? Not today, please stay in.",
+        "A tight seal reduces fine particle breathing outdoors.",
     ],
 )
 def test_negated_or_cautionary_wording_passes_at_severe_with_child(sentence: str) -> None:

@@ -42,7 +42,8 @@ ACTIVITY_TERMS: tuple[str, ...] = (
 
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[!?])\s+|(?<=[.])(?!\d)\s*|;\s*|\n+")
 _PERMISSIVE_WORD_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(w) for w in PERMISSIVE_SINGLE_WORDS) + r")\b"
+    r"\b(?:safe|safely|okay|ok|alright|unnecessary|harmless"
+    r"|fine(?!\s+(?:particles?|particulates?|dust|pm)\b))\b"
 )
 _PERMISSIVE_PHRASE_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(p) for p in PERMISSIVE_PHRASES) + r")\b"
