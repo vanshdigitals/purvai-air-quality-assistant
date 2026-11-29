@@ -18,5 +18,13 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       "@typescript-eslint/no-explicit-any": "error",
     },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      complexity: ["error", 10],
+      "max-lines": ["error", { max: 300, skipBlankLines: true, skipComments: true }],
+      "max-lines-per-function": ["error", { max: 80, skipBlankLines: true, skipComments: true }],
+    },
   }
 );
