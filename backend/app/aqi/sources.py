@@ -103,6 +103,20 @@ def _persist_cpcb_readings(
     session.commit()
 
 
+def get_cpcb_status(
+    settings: Settings, cpcb_breaker: CpcbCircuitBreaker | None
+) -> tuple[bool, bool, str | None]:
+    """Return CPCB status flags (configured, breaker_open, last_success_at) without secrets."""
+    configured = bool(settings.data_gov_in_api_key is not None or settings.purvai_fake_providers)
+    breaker_open = cpcb_breaker is not None and cpcb_breaker.state() == "open"
+    last_success = (
+        to_utc_iso(cpcb_breaker.last_success_at)
+        if cpcb_breaker is not None and cpcb_breaker.last_success_at is not None
+        else None
+    )
+    return configured, breaker_open, last_success
+
+
 def _resolve_cpcb_key(settings: Settings, *, warn_once: bool) -> str | None:
     global _missing_cpcb_key_warned
     if settings.data_gov_in_api_key is None and not settings.purvai_fake_providers:
@@ -148,7 +162,7 @@ async def _fetch_cpcb_with_breaker(
         return None
 
     if cpcb_breaker is not None:
-        cpcb_breaker.record_success()
+        cpcb_breaker.record_success(now)
     return readings
 
 

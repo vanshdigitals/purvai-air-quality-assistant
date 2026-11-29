@@ -28,6 +28,7 @@ class CpcbCircuitBreaker:
     def __init__(self, cooldown: timedelta = CPCB_BREAKER_COOLDOWN) -> None:
         self.cooldown = cooldown
         self._opened_at: datetime | None = None
+        self.last_success_at: datetime | None = None
 
     def state(self, now: datetime | None = None) -> Literal["closed", "open", "half_open"]:
         """Return current breaker state: closed, open (<15 min), or half_open (>=15 min)."""
@@ -42,9 +43,10 @@ class CpcbCircuitBreaker:
         """Return True while breaker is open and CPCB requests must be skipped."""
         return self.state(now) == "open"
 
-    def record_success(self) -> None:
+    def record_success(self, now: datetime | None = None) -> None:
         """Close the circuit breaker after a successful CPCB refresh."""
         self._opened_at = None
+        self.last_success_at = now or utc_now()
 
     def record_failure(self, now: datetime | None = None) -> None:
         """Open (or re-open) the circuit breaker for cooldown duration."""

@@ -35,11 +35,12 @@ Base `http://localhost:8000/api/v1` or `https://<service>.run.app/api/v1`. JSON 
   "version": "0.1.0",
   "mode": "local",
   "ai_available": false,
-  "database": { "status": "ok", "storage": "persistent", "schema_revision": "0002_location_admin" },
+  "database": { "status": "ok", "storage": "persistent", "schema_revision": "0003_emission_factor_seed" },
+  "cpcb": { "configured": false, "breaker_open": false, "last_success_at": null },
   "time": "2026-11-27T10:00:00Z"
 }
 ```
-Returns `503` with `"status": "degraded"` and `"database": {"status": "error", ...}` if the database integrity check fails.
+Returns `503` with `"status": "degraded"` and `"database": {"status": "error", ...}` if the database integrity check fails. `cpcb` reports whether CPCB is configured (without exposing keys), whether the CPCB circuit breaker is currently open, and the UTC timestamp of the last successful CPCB refresh (`null` if none yet).
 
 ### GET /air
 Query: `lat` (-90 to 90), `lon` (-180 to 180), both required. Locations outside India's extent (lat 6 to 38, lon 68 to 98) return `422` with `code: "UNSUPPORTED_REGION"`. Returns `502` (`PROVIDER_UNAVAILABLE`) if both providers fail with no cache, or `429` (`RATE_LIMIT_EXCEEDED`) on rate limit.
