@@ -23,6 +23,44 @@ const COMMUTE_TILES: readonly CommuteTile[] = [
   { mode: "walk", label: "Walk", icon: Footprints },
 ];
 
+function CommuteTileGrid({
+  selected,
+  onToggle,
+}: {
+  selected: CommuteMode;
+  onToggle: (mode: CommuteMode) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Commute mode"
+      className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+    >
+      {COMMUTE_TILES.map((tile) => {
+        const Icon = tile.icon;
+        const isSelected = selected === tile.mode;
+        return (
+          <button
+            key={tile.mode}
+            type="button"
+            role="radio"
+            aria-checked={isSelected}
+            data-selected={isSelected}
+            onClick={() => onToggle(tile.mode)}
+            className="purvai-choice-card flex-col items-start gap-2"
+          >
+            <div className="flex w-full items-center justify-between">
+              <Icon size={20} aria-hidden />
+              {isSelected && <Check size={16} className="text-primary" aria-hidden />}
+            </div>
+            <span className="font-heading text-sm font-medium">{tile.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function CommuteStepPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -37,9 +75,7 @@ export default function CommuteStepPage() {
   }, []);
 
   useEffect(() => {
-    if (!draft.location) {
-      void navigate("/welcome/location", { replace: true });
-    }
+    if (!draft.location) void navigate("/welcome/location", { replace: true });
   }, [draft.location, navigate]);
 
   const finishMutation = useMutation({
@@ -48,9 +84,8 @@ export default function CommuteStepPage() {
       queryClient.setQueryData(["household"], saved);
       void navigate("/today", { replace: true });
     },
-    onError: (err) => {
-      setErrorMsg(err instanceof Error ? err.message : "Could not complete onboarding.");
-    },
+    onError: (err) =>
+      setErrorMsg(err instanceof Error ? err.message : "Could not complete onboarding."),
   });
 
   const handleToggle = (mode: CommuteMode) => {
@@ -85,33 +120,7 @@ export default function CommuteStepPage() {
         </div>
 
         <div className="purvai-card space-y-6 p-6">
-          <div
-            role="radiogroup"
-            aria-label="Commute mode"
-            className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-          >
-            {COMMUTE_TILES.map((tile) => {
-              const Icon = tile.icon;
-              const isSelected = selected === tile.mode;
-              return (
-                <button
-                  key={tile.mode}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  data-selected={isSelected}
-                  onClick={() => handleToggle(tile.mode)}
-                  className="purvai-choice-card flex-col items-start gap-2"
-                >
-                  <div className="flex w-full items-center justify-between">
-                    <Icon size={20} aria-hidden />
-                    {isSelected && <Check size={16} className="text-primary" aria-hidden />}
-                  </div>
-                  <span className="font-heading text-sm font-medium">{tile.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <CommuteTileGrid selected={selected} onToggle={handleToggle} />
 
           {errorMsg && (
             <p role="alert" className="text-sm text-danger">
@@ -131,9 +140,7 @@ export default function CommuteStepPage() {
 
             <button
               type="button"
-              onClick={() => {
-                void navigate("/welcome/household");
-              }}
+              onClick={() => void navigate("/welcome/household")}
               className="purvai-btn purvai-btn-secondary"
             >
               Back

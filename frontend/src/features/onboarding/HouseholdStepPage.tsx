@@ -12,8 +12,10 @@ import {
 } from "../../lib/api";
 import { OnboardingFrame, type OnboardingOutletContext } from "./OnboardingLayout";
 
+type SensitiveKind = Exclude<MemberKind, "adult">;
+
 interface SensitiveFlagOption {
-  kind: Exclude<MemberKind, "adult">;
+  kind: SensitiveKind;
   label: string;
   description: string;
 }
@@ -41,18 +43,125 @@ const FLAG_OPTIONS: readonly SensitiveFlagOption[] = [
   },
 ];
 
-export default function HouseholdStepPage() {
+function buildMemberList(adultCount: number, flags: Record<SensitiveKind, boolean>): MemberInput[] {
+  const list: MemberInput[] = [{ kind: "adult", count: adultCount }];
+  for (const opt of FLAG_OPTIONS) {
+    if (flags[opt.kind]) list.push({ kind: opt.kind, count: 1 });
+  }
+  return list;
+}
+
+function getInitialFlags(members: MemberInput[]): Record<SensitiveKind, boolean> {
+  const has = (kind: SensitiveKind) => members.some((m) => m.kind === kind && m.count > 0);
+  return {
+    child_u12: has("child_u12"),
+    adult_65p: has("adult_65p"),
+    heart_lung: has("heart_lung"),
+    outdoor_worker: has("outdoor_worker"),
+  };
+}
+
+function SensitiveFlagsGrid({
+  flags,
+  onToggle,
+}: {
+  flags: Record<SensitiveKind, boolean>;
+  onToggle: (kind: SensitiveKind, checked: boolean) => void;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {FLAG_OPTIONS.map((option) => {
+        const checked = flags[option.kind];
+        const inputId = `flag-${option.kind}`;
+        return (
+          <label
+            key={option.kind}
+            htmlFor={inputId}
+            data-selected={checked}
+            className="purvai-choice-card items-start"
+          >
+            <input
+              id={inputId}
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => onToggle(option.kind, e.target.checked)}
+              className="sr-only"
+            />
+            <div className="space-y-0.5">
+              <div className="font-heading text-sm font-medium text-text">{option.label}</div>
+              <div className="text-xs text-text-2">{option.description}</div>
+            </div>
+            <span
+              aria-hidden
+              className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                checked
+                  ? "border-primary bg-primary text-on-primary"
+                  : "border-input-border bg-surface"
+              }`}
+            >
+              {checked && <Check size={14} />}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function AdultCountStepper({
+  adultCount,
+  totalSelected,
+  onDecrement,
+  onIncrement,
+}: {
+  adultCount: number;
+  totalSelected: number;
+  onDecrement: () => void;
+  onIncrement: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between border-t border-border pt-4">
+      <div>
+        <div className="font-heading text-sm font-medium text-text">Adults</div>
+        <div className="text-xs text-text-2">General adults in your home</div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          aria-label="Decrease adults"
+          disabled={adultCount <= 0 || (adultCount === 1 && totalSelected === 1)}
+          onClick={onDecrement}
+          className="purvai-btn purvai-btn-secondary min-w-[44px] px-0"
+        >
+          <Minus size={18} aria-hidden />
+        </button>
+        <span
+          aria-live="polite"
+          className="tabular-data min-w-[2ch] text-center text-base font-semibold"
+        >
+          {adultCount}
+        </span>
+        <button
+          type="button"
+          aria-label="Increase adults"
+          disabled={adultCount >= 20}
+          onClick={onIncrement}
+          className="purvai-btn purvai-btn-secondary min-w-[44px] px-0"
+        >
+          <Plus size={18} aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function useHouseholdStepState(fromSettings: boolean) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const fromSettings = searchParams.get("from") === "settings";
   const queryClient = useQueryClient();
   const { draft, setDraft } = useOutletContext<OnboardingOutletContext>();
 
-  const healthQuery = useQuery({
-    queryKey: ["health"],
-    queryFn: fetchHealth,
-  });
-
+  const healthQuery = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
   const existingHousehold = useQuery({
     queryKey: ["household"],
     queryFn: fetchHousehold,
@@ -60,31 +169,19 @@ export default function HouseholdStepPage() {
     retry: false,
   });
 
-  const headingRef = useRef<HTMLHeadingElement>(null);
-
   const initialMembers =
     fromSettings && existingHousehold.data ? existingHousehold.data.members : draft.members;
 
-  const [adultCount, setAdultCount] = useState<number>(() => {
-    const found = initialMembers.find((m) => m.kind === "adult")?.count;
-    return found !== undefined ? found : 1;
-  });
-  const [flags, setFlags] = useState<Record<Exclude<MemberKind, "adult">, boolean>>(() => ({
-    child_u12: initialMembers.some((m) => m.kind === "child_u12" && m.count > 0),
-    adult_65p: initialMembers.some((m) => m.kind === "adult_65p" && m.count > 0),
-    heart_lung: initialMembers.some((m) => m.kind === "heart_lung" && m.count > 0),
-    outdoor_worker: initialMembers.some((m) => m.kind === "outdoor_worker" && m.count > 0),
-  }));
+  const [adultCount, setAdultCount] = useState<number>(
+    () => initialMembers.find((m) => m.kind === "adult")?.count ?? 1
+  );
+  const [flags, setFlags] = useState<Record<SensitiveKind, boolean>>(() =>
+    getInitialFlags(initialMembers)
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (!fromSettings && !draft.location) {
-      void navigate("/welcome/location", { replace: true });
-    }
+    if (!fromSettings && !draft.location) void navigate("/welcome/location", { replace: true });
   }, [draft.location, fromSettings, navigate]);
 
   const saveMutation = useMutation({
@@ -93,31 +190,18 @@ export default function HouseholdStepPage() {
       queryClient.setQueryData(["household"], saved);
       void navigate("/settings", { replace: true });
     },
-    onError: (err) => {
-      setErrorMsg(err instanceof Error ? err.message : "Could not save household.");
-    },
+    onError: (err) => setErrorMsg(err instanceof Error ? err.message : "Could not save household."),
   });
 
-  const buildMembers = (): MemberInput[] => {
-    const list: MemberInput[] = [{ kind: "adult", count: adultCount }];
-    for (const opt of FLAG_OPTIONS) {
-      if (flags[opt.kind]) {
-        list.push({ kind: opt.kind, count: 1 });
-      }
-    }
-    return list;
-  };
-
-  const totalSelected = adultCount + Object.values(flags).filter((checked) => checked).length;
+  const totalSelected = adultCount + Object.values(flags).filter(Boolean).length;
 
   const handleContinue = () => {
     if (totalSelected < 1) {
       setErrorMsg("Select at least one household member.");
       return;
     }
-    const members = buildMembers();
+    const members = buildMemberList(adultCount, flags);
     setDraft((prev) => ({ ...prev, members }));
-
     if (fromSettings && existingHousehold.data) {
       saveMutation.mutate({
         members,
@@ -129,10 +213,30 @@ export default function HouseholdStepPage() {
     void navigate("/welcome/commute");
   };
 
-  const privacyNote =
-    healthQuery.data?.mode === "demo"
-      ? "Demo data is deleted after 24 hours."
-      : "This stays on your device.";
+  return {
+    adultCount,
+    setAdultCount,
+    flags,
+    setFlags,
+    errorMsg,
+    setErrorMsg,
+    totalSelected,
+    isDemo: healthQuery.data?.mode === "demo",
+    isSaving: saveMutation.isPending,
+    handleContinue,
+    goBack: () => void navigate(fromSettings ? "/settings" : "/welcome/location"),
+  };
+}
+
+export default function HouseholdStepPage() {
+  const [searchParams] = useSearchParams();
+  const fromSettings = searchParams.get("from") === "settings";
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const state = useHouseholdStepState(fromSettings);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   return (
     <OnboardingFrame step={fromSettings ? 1 : 3} totalSteps={fromSettings ? 1 : 4}>
@@ -141,105 +245,42 @@ export default function HouseholdStepPage() {
           <h1 ref={headingRef} tabIndex={-1} className="outline-none">
             {fromSettings ? "Edit household" : "Who lives in your household?"}
           </h1>
-          <p className="text-text-2">{privacyNote}</p>
+          <p className="text-text-2">
+            {state.isDemo ? "Demo data is deleted after 24 hours." : "This stays on your device."}
+          </p>
         </div>
 
         <div className="purvai-card space-y-6 p-6">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {FLAG_OPTIONS.map((option) => {
-              const checked = flags[option.kind];
-              const inputId = `flag-${option.kind}`;
-              return (
-                <label
-                  key={option.kind}
-                  htmlFor={inputId}
-                  data-selected={checked}
-                  className="purvai-choice-card items-start"
-                >
-                  <input
-                    id={inputId}
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(e) => {
-                      setErrorMsg(null);
-                      setFlags((prev) => ({ ...prev, [option.kind]: e.target.checked }));
-                    }}
-                    className="sr-only"
-                  />
-                  <div className="space-y-0.5">
-                    <div className="font-heading text-sm font-medium text-text">{option.label}</div>
-                    <div className="text-xs text-text-2">{option.description}</div>
-                  </div>
-                  <span
-                    aria-hidden
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
-                      checked
-                        ? "border-primary bg-primary text-on-primary"
-                        : "border-input-border bg-surface"
-                    }`}
-                  >
-                    {checked && <Check size={14} />}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center justify-between border-t border-border pt-4">
-            <div>
-              <div className="font-heading text-sm font-medium text-text">Adults</div>
-              <div className="text-xs text-text-2">General adults in your home</div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                aria-label="Decrease adults"
-                disabled={adultCount <= 0 || (adultCount === 1 && totalSelected === 1)}
-                onClick={() => setAdultCount((c) => Math.max(0, c - 1))}
-                className="purvai-btn purvai-btn-secondary min-w-[44px] px-0"
-              >
-                <Minus size={18} aria-hidden />
-              </button>
-              <span
-                aria-live="polite"
-                className="tabular-data min-w-[2ch] text-center text-base font-semibold"
-              >
-                {adultCount}
-              </span>
-              <button
-                type="button"
-                aria-label="Increase adults"
-                disabled={adultCount >= 20}
-                onClick={() => setAdultCount((c) => Math.min(20, c + 1))}
-                className="purvai-btn purvai-btn-secondary min-w-[44px] px-0"
-              >
-                <Plus size={18} aria-hidden />
-              </button>
-            </div>
-          </div>
-
-          {errorMsg && (
+          <SensitiveFlagsGrid
+            flags={state.flags}
+            onToggle={(kind, checked) => {
+              state.setErrorMsg(null);
+              state.setFlags((prev) => ({ ...prev, [kind]: checked }));
+            }}
+          />
+          <AdultCountStepper
+            adultCount={state.adultCount}
+            totalSelected={state.totalSelected}
+            onDecrement={() => state.setAdultCount((c) => Math.max(0, c - 1))}
+            onIncrement={() => state.setAdultCount((c) => Math.min(20, c + 1))}
+          />
+          {state.errorMsg && (
             <p role="alert" className="text-sm text-danger">
-              {errorMsg}
+              {state.errorMsg}
             </p>
           )}
-
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <button
               type="button"
-              disabled={saveMutation.isPending}
-              onClick={handleContinue}
+              disabled={state.isSaving}
+              onClick={state.handleContinue}
               className="purvai-btn purvai-btn-primary"
             >
               {fromSettings ? "Save household" : "Continue"}
             </button>
-
             <button
               type="button"
-              onClick={() => {
-                void navigate(fromSettings ? "/settings" : "/welcome/location");
-              }}
+              onClick={state.goBack}
               className="purvai-btn purvai-btn-secondary"
             >
               Back
