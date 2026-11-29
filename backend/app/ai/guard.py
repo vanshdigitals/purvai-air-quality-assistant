@@ -28,6 +28,7 @@ from app.ai.guard_patterns import (
     has_permissive_claim,
     normalise_guard_text,
 )
+from app.ai.guard_polarity import has_permissive_polarity
 from app.ai.schemas.v1.models import (
     AIContext,
     ChatReply,
@@ -117,7 +118,9 @@ def _validate_single_text(raw_text: str, grounding: _GroundingContext) -> tuple[
     text = normalise_guard_text(raw_text)
     if has_banned_claim(text):
         return False, "GUARD_BANNED_CLAIM"
-    if grounding.context.verdict.level in POOR_OR_WORSE and has_permissive_claim(text):
+    if grounding.context.verdict.level in POOR_OR_WORSE and (
+        has_permissive_claim(text) or has_permissive_polarity(raw_text)
+    ):
         return False, "GUARD_PERMISSIVE"
     if has_ungrounded_grap_reference(text, grounding.ctx_grap):
         return False, "GUARD_NUMBER"

@@ -39,6 +39,11 @@ SYMPTOM_KEYWORDS: tuple[str, ...] = (
     "difficulty breathing",
     "asthma attack",
     "saans",
+    "throat is burning",
+    "burning throat",
+    "eyes burning",
+    "burning eyes",
+    "eyes are burning",
 )
 
 _SYMPTOM_PATTERNS: tuple[str, ...] = (
@@ -58,6 +63,10 @@ _SYMPTOM_PATTERNS: tuple[str, ...] = (
     r"\bsaans\b",
     r"\bdam\s+ghut\w*",
     r"\bphlegm\b",
+    r"\bthroat\s+is\s+burning\b",
+    r"\bburning\s+throat\b",
+    r"\beyes\s+(?:are\s+)?burning\b",
+    r"\bburning\s+eyes\b",
 )
 
 _SYMPTOM_RE = re.compile(

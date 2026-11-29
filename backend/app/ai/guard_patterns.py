@@ -132,12 +132,13 @@ def is_permissive_negated(text: str, match_start: int) -> bool:
     return any((window[i], window[i + 1]) in _NEGATION_BIGRAMS for i in range(len(window) - 1))
 
 
-def _sentence_around(text: str, start: int, end: int) -> str:
+def _sentence_span(text: str, start: int, end: int) -> tuple[str, bool]:
     seps = (".", "!", "?", ";", "\n")
     left = max(text.rfind(sep, 0, start) for sep in seps)
     right_candidates = [idx for sep in seps if (idx := text.find(sep, end)) != -1]
     right = min(right_candidates) if right_candidates else len(text)
-    return text[left + 1 : right]
+    is_question = right < len(text) and text[right] == "?"
+    return text[left + 1 : right], is_question
 
 
 def has_banned_claim(text: str) -> bool:
@@ -154,12 +155,13 @@ def has_permissive_claim(text: str) -> bool:
     """Return True if normalised text advises going outdoors or skipping masks without negation."""
     for pattern in (_PERMISSIVE_SAFE_RE, _PERMISSIVE_NO_MASK_RE):
         for match in pattern.finditer(text):
-            if not is_permissive_negated(text, match.start()):
+            _, is_question = _sentence_span(text, match.start(), match.end())
+            if not is_question and not is_permissive_negated(text, match.start()):
                 return True
     for match in _PERMISSIVE_MODAL_RE.finditer(text):
         if is_permissive_negated(text, match.start()):
             continue
-        sentence = _sentence_around(text, match.start(), match.end())
-        if not _PERMISSIVE_MODAL_QUALIFIERS_RE.search(sentence):
+        sentence, is_question = _sentence_span(text, match.start(), match.end())
+        if not is_question and not _PERMISSIVE_MODAL_QUALIFIERS_RE.search(sentence):
             return True
     return False
