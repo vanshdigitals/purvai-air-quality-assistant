@@ -91,7 +91,7 @@ def load_fake_geocoding_results(
     payload = json.loads(path.read_text(encoding="utf-8"))
     all_results = parse_geocoding_payload(payload)
     needle = query.strip().casefold()
-    matched = [
+    return [
         item
         for item in all_results
         if needle in item.label.casefold()
@@ -99,7 +99,6 @@ def load_fake_geocoding_results(
         or (item.admin1 and needle in item.admin1.casefold())
         or (item.admin2 and needle in item.admin2.casefold())
     ]
-    return matched
 
 
 async def search_locations(

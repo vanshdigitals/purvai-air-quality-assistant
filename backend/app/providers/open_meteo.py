@@ -60,6 +60,30 @@ def parse_open_meteo_payload(payload: dict[str, Any]) -> OpenMeteoReading:
     )
 
 
+def _parse_hourly_point(
+    hourly: dict[str, Any], idx: int, raw_time: object
+) -> OpenMeteoHourlyPoint | None:
+    if not isinstance(raw_time, str) or not raw_time.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(raw_time.strip().replace("Z", "+00:00"))
+        dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+    except ValueError:
+        return None
+
+    pollutants: dict[PollutantId, float] = {}
+    for om_key, canonical_key in OPEN_METEO_POLLUTANT_MAP.items():
+        series = hourly.get(om_key)
+        if not (isinstance(series, list) and idx < len(series)):
+            continue
+        val = series[idx]
+        if isinstance(val, int | float):
+            normalised = normalise_open_meteo_value(canonical_key, float(val))
+            if normalised is not None:
+                pollutants[canonical_key] = normalised
+    return OpenMeteoHourlyPoint(time=dt, pollutants=pollutants)
+
+
 def parse_open_meteo_hourly(payload: dict[str, Any]) -> list[OpenMeteoHourlyPoint]:
     """Parse Open-Meteo Air Quality hourly forecast arrays into canonical units."""
     hourly = payload.get("hourly")
@@ -70,28 +94,11 @@ def parse_open_meteo_hourly(payload: dict[str, Any]) -> list[OpenMeteoHourlyPoin
     if not isinstance(times, list) or not times:
         raise ProviderError("Open-Meteo hourly block missing time list")
 
-    points: list[OpenMeteoHourlyPoint] = []
-    for idx, raw_time in enumerate(times):
-        if not isinstance(raw_time, str) or not raw_time.strip():
-            continue
-        try:
-            dt = datetime.fromisoformat(raw_time.strip().replace("Z", "+00:00"))
-            dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
-        except ValueError:
-            continue
-
-        pollutants: dict[PollutantId, float] = {}
-        for om_key, canonical_key in OPEN_METEO_POLLUTANT_MAP.items():
-            series = hourly.get(om_key)
-            if isinstance(series, list) and idx < len(series):
-                val = series[idx]
-                if isinstance(val, int | float):
-                    normalised = normalise_open_meteo_value(canonical_key, float(val))
-                    if normalised is not None:
-                        pollutants[canonical_key] = normalised
-
-        points.append(OpenMeteoHourlyPoint(time=dt, pollutants=pollutants))
-
+    points = [
+        pt
+        for idx, raw_time in enumerate(times)
+        if (pt := _parse_hourly_point(hourly, idx, raw_time)) is not None
+    ]
     if not points:
         raise ProviderError("Open-Meteo hourly block had no valid timestamps")
     return points

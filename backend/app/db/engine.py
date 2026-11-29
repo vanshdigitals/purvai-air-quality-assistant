@@ -1,5 +1,6 @@
 """SQLite engine, PRAGMA setup, session dependency, and integrity helpers."""
 
+import contextlib
 import os
 from collections.abc import Generator
 from pathlib import Path
@@ -32,10 +33,8 @@ def create_sqlite_engine(db_path: Path) -> Engine:
 def apply_local_db_permissions(db_path: Path) -> None:
     """Restrict database file permissions to owner read/write where supported."""
     if db_path.exists():
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(db_path, 0o600)
-        except OSError:
-            pass
 
 
 def run_quick_check(engine: Engine) -> bool:
